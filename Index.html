@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru"><head><base target="_top"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Смена</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#292027;background:#ede9e0;font:17px/1.45 system-ui}main{width:min(920px,94%);margin:7vh auto}
+header,form,.flex,nav{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:clamp(50px,8vw,95px);letter-spacing:-.08em;margin:0;line-height:1}
+small{font:bold 13px monospace;letter-spacing:1px}header{padding-bottom:22px;border-bottom:3px solid;margin-bottom:20px}
+section{display:grid;grid-template-columns:1fr 2fr;gap:18px}aside,article{padding:24px;border-radius:4px;background:#fffdf6}
+aside{background:#ff744e}b{display:block;font-size:45px;letter-spacing:-.04em}progress{width:100%;accent-color:#281f27;height:15px;margin-bottom:30px}
+button,input,textarea{font:inherit;border:1px solid #625a59;background:none;border-radius:6px;padding:12px;color:inherit}
+button{cursor:pointer}button:disabled{opacity:.6;cursor:wait}input{flex:1;min-width:0}form button,button:hover{background:#292027;color:white}
+nav{flex-wrap:wrap;margin:20px 0}label{cursor:pointer}#rows button{display:flex;gap:12px;border:0;border-top:1px dashed #aa9b90;width:100%;text-align:left;overflow-wrap:anywhere;border-radius:0;padding:16px 6px}
+#rows button[aria-pressed=true]{text-decoration:line-through;opacity:.65}textarea{width:100%;min-height:180px;background:#fffdf6}footer{margin-top:20px}
+@media(max-width:670px){section{grid-template-columns:1fr}main{margin:22px auto}aside,article{padding:15px}aside{display:flex;align-items:center;gap:12px;flex-wrap:wrap}progress{display:none}b{font-size:25px}header small{max-width:100px}}
+</style></head>
+<body><main><header><h1>Смена.</h1><small>ОБЩИЙ СПИСОК<br>WEB + TELEGRAM</small></header>
+<section><aside><small>СЕГОДНЯ</small><b id="score">—</b><progress id="bar" value="0" max="1"></progress><small>ОПЫТ ЗА ДЕНЬ</small><b id="xp">0 XP</b></aside>
+<article><form id="form"><input id="name" aria-label="Новое дело" maxlength="80" placeholder="Что сделать?" required><button>Добавить</button></form>
+<nav><label><input id="left" type="checkbox"> Только остаток</label><button id="refresh">Обновить</button></nav>
+<div id="rows"></div></article></section>
+<footer><button id="ai">Подготовить неделю для AI</button><p id="status" role="status"></p><textarea id="out" readonly hidden aria-label="Запрос для AI"></textarea></footer></main>
+<script>
+const el=id=>document.getElementById(id);
+let items=[];
+function renderHabits(){
+  const done=items.filter(h=>h.done).length;
+  el('score').textContent=done+' / '+items.length;
+  el('bar').max=items.length||1;
+  el('bar').value=done;
+  el('xp').textContent=done*10+' XP';
+  const rows=el('rows');
+  rows.replaceChildren();
+  for(const item of items){
+    if(item.done&&el('left').checked)continue;
+    const button=document.createElement('button');
+    button.textContent=(item.done?'✓ ':'○ ')+item.number+'. '+item.name;
+    button.setAttribute('aria-pressed',item.done);
+    button.onclick=()=>run('toggleHabit',item.id);
+    rows.append(button);
+  }
+  if(!rows.children.length)rows.textContent=items.length?'Всё сделано!':'Здесь появятся дела из сайта и бота.';
+}
+function busy(value){
+  document.querySelectorAll('button,input').forEach(b=>b.disabled=value);
+  el('status').textContent=value?'Связь с таблицей…':'';
+}
+function run(method,...args){
+  busy(true);
+  google.script.run.withFailureHandler(error=>{
+    busy(false);
+    el('status').textContent=error.message||'Ошибка связи';
+  }).withSuccessHandler(data=>{
+    busy(false);
+    if(method==='exportForAI'){
+      el('out').value=data;
+      el('out').hidden=false;
+    }else{
+      if(method==='addHabit')el('name').value='';
+      el('out').hidden=true;
+      items=data;
+      renderHabits();
+    }
+  })[method](...args);
+}
+el('form').onsubmit=e=>{e.preventDefault();run('addHabit',el('name').value)};
+el('left').onchange=renderHabits;
+el('refresh').onclick=()=>run('getHabits');
+el('ai').onclick=()=>run('exportForAI');
+run('getHabits');
+</script></body></html>
