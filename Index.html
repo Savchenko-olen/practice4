@@ -10,8 +10,9 @@ section{display:grid;grid-template-columns:1fr 2fr;gap:18px}aside,article{paddin
 aside{background:#ff744e}b{display:block;font-size:45px;letter-spacing:-.04em}progress{width:100%;accent-color:#281f27;height:15px;margin-bottom:30px}
 button,input,textarea{font:inherit;border:1px solid #625a59;background:none;border-radius:6px;padding:12px;color:inherit}
 button{cursor:pointer}button:disabled{opacity:.6;cursor:wait}input{flex:1;min-width:0}form button,button:hover{background:#292027;color:white}
-nav{flex-wrap:wrap;margin:20px 0}label{cursor:pointer}#rows button{display:flex;gap:12px;border:0;border-top:1px dashed #aa9b90;width:100%;text-align:left;overflow-wrap:anywhere;border-radius:0;padding:16px 6px}
-#rows button[aria-pressed=true]{text-decoration:line-through;opacity:.65}textarea{width:100%;min-height:180px;background:#fffdf6}footer{margin-top:20px}
+nav{flex-wrap:wrap;margin:20px 0}label{cursor:pointer}.habit-row{display:flex;align-items:center;gap:8px;border-top:1px dashed #aa9b90}
+.habit-toggle{flex:1;min-width:0;border:0;text-align:left;overflow-wrap:anywhere;padding:16px 6px}.habit-toggle[aria-pressed=true]{text-decoration:line-through;opacity:.65}
+.habit-delete{font-size:14px;padding:8px}textarea{width:100%;min-height:180px;background:#fffdf6}footer{margin-top:20px}
 @media(max-width:670px){section{grid-template-columns:1fr}main{margin:22px auto}aside,article{padding:15px}aside{display:flex;align-items:center;gap:12px;flex-wrap:wrap}progress{display:none}b{font-size:25px}header small{max-width:100px}}
 </style></head>
 <body><main><header><h1>Смена.</h1><small>ОБЩИЙ СПИСОК<br>WEB + TELEGRAM</small></header>
@@ -20,6 +21,10 @@ nav{flex-wrap:wrap;margin:20px 0}label{cursor:pointer}#rows button{display:flex;
 <nav><label><input id="left" type="checkbox"> Только остаток</label><button id="refresh">Обновить</button></nav>
 <div id="rows"></div></article></section>
 <footer><button id="ai">Подготовить неделю для AI</button><p id="status" role="status"></p><textarea id="out" readonly hidden aria-label="Запрос для AI"></textarea></footer></main>
+<dialog id="delete-dialog" aria-labelledby="delete-question">
+  <p id="delete-question"></p>
+  <form method="dialog"><button autofocus>Отмена</button><button id="confirm-delete">Удалить</button></form>
+</dialog>
 <script>
 const el=id=>document.getElementById(id);
 let items=[];
@@ -33,11 +38,29 @@ function renderHabits(){
   rows.replaceChildren();
   for(const item of items){
     if(item.done&&el('left').checked)continue;
+    const row=document.createElement('div');
+    row.className='habit-row';
     const button=document.createElement('button');
+    button.className='habit-toggle';
     button.textContent=(item.done?'✓ ':'○ ')+item.number+'. '+item.name;
     button.setAttribute('aria-pressed',item.done);
     button.onclick=()=>run('toggleHabit',item.id);
-    rows.append(button);
+    const remove=document.createElement('button');
+    remove.className='habit-delete';
+    remove.textContent='Удалить';
+    remove.setAttribute('aria-label','Удалить привычку «'+item.name+'»');
+    remove.onclick=()=>{
+      const dialog=el('delete-dialog');
+      el('delete-question').textContent='Удалить из списка «'+item.name+'»?';
+      el('confirm-delete').onclick=event=>{
+        event.preventDefault();
+        dialog.close();
+        run('deleteHabit',item.id);
+      };
+      dialog.showModal();
+    };
+    row.append(button,remove);
+    rows.append(row);
   }
   if(!rows.children.length)rows.textContent=items.length?'Всё сделано!':'Здесь появятся дела из сайта и бота.';
 }

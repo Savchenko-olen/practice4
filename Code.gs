@@ -103,6 +103,32 @@ function toggleHabit(id){
     return getHabits();
   });
 }
+function archiveHabitRow_(sheet, row) {
+  // Скрываем привычку из общего списка и сохраняем её историю в Checks.
+  sheet.getRange(row, 3).setValue(false);
+  SpreadsheetApp.flush();
+}
+function deleteHabit(id) {
+  return locked_(() => {
+    const sheet = getDB_().getSheetByName(HABITS_SHEET);
+    const rows = sheet.getDataRange().getValues().slice(1);
+    const index = rows.findIndex(row => String(row[0]) === id && row[2] === true);
+    if (index !== -1) archiveHabitRow_(sheet, index + 2);
+    return getHabits();
+  });
+}
+function deleteHabitByNumber_(number) {
+  return locked_(() => {
+    const sheet = getDB_().getSheetByName(HABITS_SHEET);
+    const rows = sheet.getDataRange().getValues().slice(1);
+    // Как в getHabits, считаем только активные строки в порядке таблицы.
+    let activeNumber = 0;
+    const index = rows.findIndex(row => row[2] === true && ++activeNumber === number);
+    if (index === -1) return false;
+    archiveHabitRow_(sheet, index + 2);
+    return true;
+  });
+}
 function exportForAI(){
   const db=getDB_(), tz=db.getSpreadsheetTimeZone(), today=today_();
   // Считаем календарные даты в часовом поясе таблицы.
@@ -162,12 +188,15 @@ function doPost(e){
     if(!Number.isSafeInteger(u.update_id)||!m||!m.chat||!m.text||hasSeenTelegramUpdate_(u.update_id))return ok;
     const chat=m.chat.id, parts=m.text.trim().split(/\s+/);
     const command=parts.shift().split('@')[0], arg=parts.join(' ');
-    if(command==='/start')sendTelegram_(chat,'/add текст — новое дело\n/list — все\n/left — осталось\n/done номер — переключить\n/ai — итоги');
+    if(command==='/start')sendTelegram_(chat,'/add текст — новое дело\n/list — все\n/left — осталось\n/done номер — переключить\n/delete номер — удалить дело\n/ai — итоги');
     else if(command==='/list'||command==='/left')sendHabitList_(chat,command==='/left');
     else if(command==='/ai')sendTelegram_(chat,exportForAI());
     else if(command==='/add'){
       if(!arg||arg.length>80||arg.startsWith('='))sendTelegram_(chat,'Пример: /add Прогулка (до 80 символов)');
       else{addHabit(arg);sendTelegram_(chat,'Добавлено: '+arg)}
+    }else if(command==='/delete'){
+      if(/^[1-9]\d*$/.test(arg)&&deleteHabitByNumber_(Number(arg)))sendHabitList_(chat);
+      else sendTelegram_(chat,'Укажи номер из /list. Например: /delete 2');
     }else if(command==='/done'&&/^[1-9]\d*$/.test(arg)&&toggleHabitByNumber_(Number(arg)))sendHabitList_(chat);
     else sendTelegram_(chat,command==='/done'?'Укажи номер из /list':'Команды в /start');
   }catch(err){console.error('Не удалось обработать обновление. Проверь таблицу и настройки бота.')}
